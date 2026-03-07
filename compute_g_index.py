@@ -22,9 +22,13 @@ def main():
 
     # Step 1: Load all tournament results with non-empty team_members
     print("Loading tournament results...")
-    cursor.execute(
-        "SELECT id, team_members FROM tournament_results WHERE length(team_members) > 2"
-    )
+    cursor.execute("""
+        SELECT tr.id, tr.team_members
+        FROM tournament_results tr
+        JOIN tournaments t ON tr.id = t.id
+        WHERE length(tr.team_members) > 2
+          AND t.tournament_type != 'Общий зачёт'
+    """)
     rows = cursor.fetchall()
     print(f"  Loaded {len(rows)} team entries")
 

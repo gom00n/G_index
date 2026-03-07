@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G-индекс игроков ЧГК</title>
+    <title>G-индекс игроков интеллектуальных игр</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <style>
         :root {
@@ -92,7 +92,7 @@
             background: var(--row-hover);
         }
         .leaderboard .rank { width: 60px; text-align: center; font-weight: 700; }
-        .leaderboard .g-val { width: 100px; text-align: center; font-weight: 700; font-size: 1.1rem; }
+        .leaderboard .g-val { width: 120px; text-align: center; font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
         .leaderboard a {
             color: var(--accent);
             text-decoration: none;
@@ -223,6 +223,13 @@
             text-decoration: none;
         }
         .coplay-table a:hover { text-decoration: underline; }
+        .coplay-table .lookup-col { width: 36px; text-align: center; padding: 2px; }
+        .lookup-btn {
+            background: none; border: 1px solid #cbd5e1; border-radius: 4px;
+            cursor: pointer; font-size: 14px; padding: 2px 6px; line-height: 1;
+            opacity: 0.6; transition: opacity 0.15s;
+        }
+        .lookup-btn:hover { opacity: 1; border-color: var(--accent); }
 
         .loading-coplay {
             color: var(--text-muted);
@@ -273,8 +280,8 @@
 
 <header>
     <div class="container">
-        <h1>G-индекс игроков ЧГК</h1>
-        <p>G-индекс &mdash; аналог h-индекса в науке, но для совместных игр в ЧГК.
+        <h1>G-индекс игроков интеллектуальных игр</h1>
+        <p>G-индекс &mdash; аналог <a href="https://ru.wikipedia.org/wiki/%D0%98%D0%BD%D0%B4%D0%B5%D0%BA%D1%81_%D0%A5%D0%B8%D1%80%D1%88%D0%B0" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">h-индекса</a> в науке, но для совместных интеллектуальных игр.
            G-индекс игрока равен наибольшему числу <em>g</em>, такому что у него есть
            не менее <em>g</em> соигроков, с каждым из которых он сыграл не менее <em>g</em> турниров.</p>
     </div>
@@ -328,8 +335,8 @@
     <div class="container">
         <p>Сделал <a href="https://t.me/motjaplay" target="_blank" rel="noopener">Мотя Гомон</a>. <a href="https://t.me/motja" target="_blank" rel="noopener">Связаться</a>. Данные актуальны на 6 марта 2026, 02:28 UTC+3.</p>
         <p></p>
-        <p>Отдельная благодарность <a href="https://t.me/pecheny_on_intgames" target="_blank" rel="noopener">Саше Печеному</a> за дамп турнирного сайта.</p>
-        <p>Данные <a href="https://rating.chgk.info" target="_blank" rel="noopener">турнирного сайта сообщества знатоков</a>.</p>
+        <p>Отдельная благодарность <a href="https://t.me/pecheny_on_intgames" target="_blank" rel="noopener">Саше Печеному</a> за дамп <a href="https://rating.chgk.info" target="_blank" rel="noopener">турнирного сайта сообщества знатоков</a>.</p>
+        
     </div>
 </footer>
 
@@ -466,7 +473,10 @@ function loadExtraJs(callback) {
 }
 
 // ── Search ──
-function doSearch() {
+function doSearch(directId) {
+    if (directId !== undefined) {
+        document.getElementById("search-input").value = directId;
+    }
     const input = document.getElementById("search-input").value.trim();
     const resultDiv = document.getElementById("search-result");
 
@@ -537,12 +547,13 @@ function renderSearchResult(id, player) {
     html += `</div>`;
     resultDiv.className = "visible";
     resultDiv.innerHTML = html;
+    resultDiv.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderCoplayHtml(partners, g) {
     let html = `<p class="coplay-title">${g} соигроков, подтверждающих G-индекс (не менее ${g} совместных турниров с каждым):</p>`;
     html += `<table class="coplay-table">
-        <thead><tr><th>#</th><th>Соигрок</th><th class="games-col">Турниров</th></tr></thead>
+        <thead><tr><th>#</th><th>Соигрок</th><th></th><th class="games-col">Турниров</th></tr></thead>
         <tbody>`;
 
     partners.forEach(([coId, games], i) => {
@@ -551,6 +562,7 @@ function renderCoplayHtml(partners, g) {
         html += `<tr>
             <td>${i + 1}</td>
             <td><a href="https://rating.chgk.info/players/${coId}" target="_blank" rel="noopener">${escHtml(coName)}</a></td>
+            <td class="lookup-col"><button class="lookup-btn" onclick="doSearch(${coId})" title="Посмотреть G-индекс">&#x1F50D;</button></td>
             <td class="games-col">${games}</td>
         </tr>`;
     });
