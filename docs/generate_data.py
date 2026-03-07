@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Generate data files for the G-index web landing page.
+Generate data files for the G-index web landing page (dual-mode).
 
-Outputs:
-  - inline_data.js  — TOP_PLAYERS + DISTRIBUTION (tiny, inlined in HTML)
-  - data.js          — PLAYER_INDEX + COPLAY for g >= 6 (~5 MB raw, ~1.5 MB gzip)
-  - data_extra.js    — PLAYER_INDEX + COPLAY for g 2-5 (lazy background load)
+Modes:
+  - "all"     — all tournaments (except Общий зачёт)
+  - "offline" — excludes all Асинхрон + Обычный with "онлайн" in name
 
-COPLAY stores only [co_id, games_count] — names looked up from PLAYER_INDEX.
+Outputs per mode:
+  - inline_data.js  — TOP_PLAYERS + DISTRIBUTION (both modes, embedded in HTML)
+  - data.js / data_offline.js          — PLAYER_INDEX + COPLAY for g >= PRIORITY_G
+  - data_extra.js / data_extra_offline.js — PLAYER_INDEX + COPLAY for g < PRIORITY_G
 """
 
 import sqlite3
@@ -17,34 +19,37 @@ from itertools import combinations
 import os
 
 DB_PATH = "/Users/moti/Documents/G_index/buff_март_2026.db"
-OUTPUT_DIR = "/Users/moti/Documents/G_index/web"
+OUTPUT_DIR = "/Users/moti/Documents/G_index/docs"
 
-TOP_THRESHOLD = 37   # g_index >= this goes into TOP_PLAYERS
+TOP_THRESHOLD = 37       # g_index >= this goes into TOP_PLAYERS (all mode)
+TOP_THRESHOLD_OFL = 33   # g_index >= this goes into TOP_PLAYERS (offline mode)
 PRIORITY_G = 6       # g >= this goes into primary data.js
 COPLAY_MIN_G = 2     # store co-player details for g >= this
 
+WHERE_ALL = "AND t.tournament_type != 'Общий зачёт'"
+WHERE_OFFLINE = """AND t.tournament_type != 'Общий зачёт'
+    AND t.tournament_type != 'Асинхрон'
+    AND NOT (t.tournament_type = 'Обычный' AND LOWER(t.name) LIKE '%онлайн%')"""
 
-def main():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
 
-    # Step 1: Load tournament results
-    print("Loading tournament results...")
-    cursor.execute("""
+def load_results(cursor, where_clause):
+    """Load tournament results matching the given filter."""
+    query = f"""
         SELECT tr.id, tr.team_members
         FROM tournament_results tr
         JOIN tournaments t ON tr.id = t.id
         WHERE length(tr.team_members) > 2
-          AND t.tournament_type != 'Общий зачёт'
-    """)
-    rows = cursor.fetchall()
-    print(f"  Loaded {len(rows)} team entries")
+          {where_clause}
+    """
+    cursor.execute(query)
+    return cursor.fetchall()
 
-    # Step 2: Count co-play pairs and total games per player
-    print("Counting co-play pairs...")
+
+def compute_coplay_and_gindex(rows):
+    """Count co-play pairs, total games, compute G-index and contributing co-players."""
     coplay = defaultdict(Counter)
     all_players_seen = set()
-    total_games = Counter()  # player_id -> number of tournaments played
+    total_games = Counter()
 
     for i, (tournament_id, members_json) in enumerate(rows):
         try:
@@ -62,13 +67,9 @@ def main():
             coplay[b][a] += 1
 
         if (i + 1) % 200000 == 0:
-            print(f"  Processed {i + 1}/{len(rows)} entries...")
+            print(f"    Processed {i + 1}/{len(rows)} entries...")
 
-    print(f"  {len(coplay)} players with co-play data")
-    print(f"  {len(all_players_seen)} total players seen")
-
-    # Step 3: Compute G-index and extract contributing co-players
-    print("Computing G-index and contributing co-players...")
+    # Compute G-index
     g_indices = {}
     contributing = {}
 
@@ -89,38 +90,28 @@ def main():
         if pid not in g_indices:
             g_indices[pid] = 0
 
-    # Step 4: Load player names
-    print("Loading player names...")
-    cursor.execute("SELECT id, name, patronymic, surname FROM players")
-    players = {}
-    for pid, name, patronymic, surname in cursor.fetchall():
-        parts = [p for p in [surname, name, patronymic] if p]
-        players[pid] = " ".join(parts)
+    return g_indices, contributing, total_games, all_players_seen
 
-    conn.close()
 
-    # Step 5: Build split data structures
-    print("Building data files...")
-
-    # TOP_PLAYERS (tiny)
+def build_data_structures(all_players_seen, g_indices, contributing, total_games, players, top_threshold=TOP_THRESHOLD):
+    """Build TOP_PLAYERS, DISTRIBUTION, and split PLAYER_INDEX/COPLAY by priority."""
+    # TOP_PLAYERS
     top_players = []
     for pid in all_players_seen:
         g = g_indices.get(pid, 0)
-        if g >= TOP_THRESHOLD:
+        if g >= top_threshold:
             top_players.append([pid, players.get(pid, "Unknown"), g])
     top_players.sort(key=lambda x: (-x[2], x[1]))
 
-    # DISTRIBUTION (tiny)
+    # DISTRIBUTION
     dist = defaultdict(int)
     for pid in all_players_seen:
         dist[g_indices.get(pid, 0)] += 1
     dist_arr = sorted(dist.items())
 
-    # Split PLAYER_INDEX and COPLAY by priority
-    pi_high = {}   # g >= PRIORITY_G
-    pi_low = {}    # g < PRIORITY_G
-    cp_high = {}   # g >= PRIORITY_G
-    cp_low = {}    # COPLAY_MIN_G <= g < PRIORITY_G
+    # Split by priority
+    pi_high, pi_low = {}, {}
+    cp_high, cp_low = {}, {}
 
     for pid in all_players_seen:
         name = players.get(pid, "Unknown")
@@ -137,53 +128,114 @@ def main():
             if pid in contributing:
                 cp_low[pid] = contributing[pid]
 
-    # Step 6: Write inline_data.js (embedded in HTML — tiny)
+    return top_players, dist_arr, pi_high, pi_low, cp_high, cp_low
+
+
+def write_data_js(path, pi, cp, var_pi="PLAYER_INDEX", var_cp="COPLAY", comment=""):
+    """Write a data JS file with PLAYER_INDEX and COPLAY."""
+    print(f"Writing {path}...")
+    with open(path, "w", encoding="utf-8") as f:
+        if comment:
+            f.write(f"// {comment}\n")
+        f.write(f"const {var_pi} = ")
+        f.write(json.dumps(pi, ensure_ascii=False, separators=(",", ":")))
+        f.write(";\n")
+        f.write(f"const {var_cp} = ")
+        f.write(json.dumps(cp, ensure_ascii=False, separators=(",", ":")))
+        f.write(";\n")
+
+
+def main():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+
+    # Load player names (shared across modes)
+    print("Loading player names...")
+    cursor.execute("SELECT id, name, patronymic, surname FROM players")
+    players = {}
+    for pid, name, patronymic, surname in cursor.fetchall():
+        parts = [p for p in [surname, name, patronymic] if p]
+        players[pid] = " ".join(parts)
+
+    # ── Mode 1: All tournaments ──
+    print("\n=== Mode: ALL TOURNAMENTS ===")
+    print("Loading tournament results...")
+    rows_all = load_results(cursor, WHERE_ALL)
+    print(f"  Loaded {len(rows_all)} team entries")
+
+    print("Computing G-index...")
+    g_all, cont_all, tg_all, seen_all = compute_coplay_and_gindex(rows_all)
+    print(f"  {len(seen_all)} total players")
+
+    top_all, dist_all, pi_hi_all, pi_lo_all, cp_hi_all, cp_lo_all = \
+        build_data_structures(seen_all, g_all, cont_all, tg_all, players)
+
+    # ── Mode 2: Offline only ──
+    print("\n=== Mode: OFFLINE ONLY ===")
+    print("Loading tournament results...")
+    rows_ofl = load_results(cursor, WHERE_OFFLINE)
+    print(f"  Loaded {len(rows_ofl)} team entries")
+
+    print("Computing G-index...")
+    g_ofl, cont_ofl, tg_ofl, seen_ofl = compute_coplay_and_gindex(rows_ofl)
+    print(f"  {len(seen_ofl)} total players")
+
+    top_ofl, dist_ofl, pi_hi_ofl, pi_lo_ofl, cp_hi_ofl, cp_lo_ofl = \
+        build_data_structures(seen_ofl, g_ofl, cont_ofl, tg_ofl, players, top_threshold=TOP_THRESHOLD_OFL)
+
+    conn.close()
+
+    # ── Write files ──
+    print("\n=== Writing files ===")
+
+    # Inline data (both modes in one file)
     inline_path = os.path.join(OUTPUT_DIR, "inline_data.js")
     print(f"Writing {inline_path}...")
     with open(inline_path, "w", encoding="utf-8") as f:
-        f.write("const TOP_PLAYERS = ")
-        f.write(json.dumps(top_players, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
-        f.write("const DISTRIBUTION = ")
-        f.write(json.dumps(dist_arr, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
+        for var_name, data in [("TOP_PLAYERS", top_all), ("DISTRIBUTION", dist_all),
+                                ("TOP_PLAYERS_OFL", top_ofl), ("DISTRIBUTION_OFL", dist_ofl)]:
+            f.write(f"const {var_name} = ")
+            f.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+            f.write(";\n")
 
-    # Step 7: Write data.js (priority players, loaded on page open)
-    data_path = os.path.join(OUTPUT_DIR, "data.js")
-    print(f"Writing {data_path}...")
-    with open(data_path, "w", encoding="utf-8") as f:
-        f.write("// Auto-generated — g >= %d players\n" % PRIORITY_G)
-        f.write("const PLAYER_INDEX = ")
-        f.write(json.dumps(pi_high, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
-        f.write("const COPLAY = ")
-        f.write(json.dumps(cp_high, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
+    # All-mode data files
+    write_data_js(
+        os.path.join(OUTPUT_DIR, "data.js"),
+        pi_hi_all, cp_hi_all,
+        "PLAYER_INDEX", "COPLAY",
+        f"Auto-generated — all tournaments, g >= {PRIORITY_G}")
+    write_data_js(
+        os.path.join(OUTPUT_DIR, "data_extra.js"),
+        pi_lo_all, cp_lo_all,
+        "PLAYER_INDEX_EXTRA", "COPLAY_EXTRA",
+        f"Auto-generated — all tournaments, g < {PRIORITY_G}")
 
-    # Step 8: Write data_extra.js (low-priority, loaded in background)
-    extra_path = os.path.join(OUTPUT_DIR, "data_extra.js")
-    print(f"Writing {extra_path}...")
-    with open(extra_path, "w", encoding="utf-8") as f:
-        f.write("// Auto-generated — g < %d players (background load)\n" % PRIORITY_G)
-        f.write("const PLAYER_INDEX_EXTRA = ")
-        f.write(json.dumps(pi_low, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
-        f.write("const COPLAY_EXTRA = ")
-        f.write(json.dumps(cp_low, ensure_ascii=False, separators=(",", ":")))
-        f.write(";\n")
+    # Offline-mode data files
+    write_data_js(
+        os.path.join(OUTPUT_DIR, "data_offline.js"),
+        pi_hi_ofl, cp_hi_ofl,
+        "PLAYER_INDEX_OFL", "COPLAY_OFL",
+        f"Auto-generated — offline only, g >= {PRIORITY_G}")
+    write_data_js(
+        os.path.join(OUTPUT_DIR, "data_extra_offline.js"),
+        pi_lo_ofl, cp_lo_ofl,
+        "PLAYER_INDEX_EXTRA_OFL", "COPLAY_EXTRA_OFL",
+        f"Auto-generated — offline only, g < {PRIORITY_G}")
 
-    # Report
-    for label, path in [("inline_data.js", inline_path),
-                         ("data.js", data_path),
-                         ("data_extra.js", extra_path)]:
+    # ── Report ──
+    print("\n=== File sizes ===")
+    for name in ["inline_data.js", "data.js", "data_extra.js", "data_offline.js", "data_extra_offline.js"]:
+        path = os.path.join(OUTPUT_DIR, name)
         mb = os.path.getsize(path) / (1024 * 1024)
-        print(f"  {label}: {mb:.1f} MB")
+        print(f"  {name}: {mb:.1f} MB")
 
-    print(f"\n  {len(pi_high)} priority players (g >= {PRIORITY_G})")
-    print(f"  {len(pi_low)} extra players (g < {PRIORITY_G})")
-    print(f"  {len(cp_high)} priority coplay entries")
-    print(f"  {len(cp_low)} extra coplay entries")
-    print(f"  {len(top_players)} top players (g >= {TOP_THRESHOLD})")
+    print(f"\n=== All tournaments ===")
+    print(f"  {len(pi_hi_all)} priority (g >= {PRIORITY_G}), {len(pi_lo_all)} extra")
+    print(f"  {len(top_all)} top players (g >= {TOP_THRESHOLD})")
+
+    print(f"\n=== Offline only ===")
+    print(f"  {len(pi_hi_ofl)} priority (g >= {PRIORITY_G}), {len(pi_lo_ofl)} extra")
+    print(f"  {len(top_ofl)} top players (g >= {TOP_THRESHOLD_OFL})")
 
 
 if __name__ == "__main__":

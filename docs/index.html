@@ -65,6 +65,44 @@
             display: inline-block;
         }
 
+        /* Mode toggle */
+        .mode-toggle-wrap {
+            text-align: center;
+            margin: 28px 0 -8px;
+        }
+        .mode-toggle {
+            display: inline-flex;
+            border: 2px solid var(--accent);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .mode-toggle button {
+            padding: 10px 24px;
+            border: none;
+            background: var(--card);
+            color: var(--accent);
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s;
+        }
+        .mode-toggle button.active {
+            background: var(--accent);
+            color: white;
+            cursor: default;
+        }
+        .mode-toggle button:not(.active):hover {
+            background: #e8effc;
+        }
+        .mode-toggle button:not(:last-child) {
+            border-right: 2px solid var(--accent);
+        }
+        .mode-hint {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
         /* Leaderboard table */
         .leaderboard {
             width: 100%;
@@ -102,7 +140,6 @@
             color: var(--accent-hover);
             text-decoration: underline;
         }
-        /* (medals removed) */
 
         /* Search */
         .search-box {
@@ -273,6 +310,7 @@
             .search-row button { width: 100%; }
             .leaderboard th, .leaderboard td { padding: 10px 10px; font-size: 0.9rem; }
             .leaderboard .g-val { font-size: 1rem; }
+            .mode-toggle button { padding: 8px 16px; font-size: 0.85rem; }
         }
     </style>
 </head>
@@ -288,6 +326,15 @@
 </header>
 
 <div class="container">
+
+    <!-- Mode toggle -->
+    <div class="mode-toggle-wrap">
+        <div class="mode-toggle">
+            <button id="btn-all" onclick="setMode('all')">Все турниры</button>
+            <button id="btn-offline" onclick="setMode('offline')">Только очные</button>
+        </div>
+        <p class="mode-hint">&laquo;Только очные&raquo; исключает все асинхроны и онлайн-турниры</p>
+    </div>
 
     <!-- 1. Leaderboard -->
     <section id="leaderboard-section">
@@ -337,36 +384,80 @@
         <p></p>
         <p>Отдельная благодарность <a href="https://t.me/pecheny_on_intgames" target="_blank" rel="noopener">Саше Печеному</a> за дамп <a href="https://rating.chgk.info" target="_blank" rel="noopener">турнирного сайта сообщества знатоков</a>.</p>
         <p><a href="https://drive.google.com/file/d/1U2DFO25GH26J5ztf23Ez8S3dqbTPol9l/view?usp=sharing" target="_blank" rel="noopener">Скачать сырые данные (CSV).</a></p>
-        
+
     </div>
 </footer>
 
-<!-- Inline data: TOP_PLAYERS + DISTRIBUTION (renders leaderboard & chart instantly) -->
+<!-- Inline data: both modes (renders leaderboard & chart instantly) -->
 <script>
 const TOP_PLAYERS = [[12631,"Иоффе Лидия Юльевна",48],[4426,"Буланова Галина Александровна",44],[21233,"Михлин Леонид Станиславович",43],[18332,"Либер Александр Витальевич",42],[81677,"Богомолов Олег Михайлович",40],[13552,"Карлинский Игаль Маркович",40],[82615,"Силин Дмитрий Сергеевич",40],[162983,"Горалски Юрий",39],[12511,"Ильин Константин Евгеньевич",39],[56000,"Коватенков Евгений Николаевич",39],[123056,"Наниева Валентина",38],[42511,"Некрылов Николай Андреевич",38],[30152,"Сорожкин Артём Сергеевич",38],[80561,"Губин Александр Юрьевич",37]];
 const DISTRIBUTION = [[0,209],[1,151123],[2,53145],[3,31774],[4,21511],[5,16813],[6,8618],[7,4845],[8,3352],[9,2478],[10,1884],[11,1479],[12,1207],[13,1014],[14,829],[15,689],[16,551],[17,478],[18,388],[19,367],[20,273],[21,234],[22,182],[23,133],[24,113],[25,96],[26,69],[27,56],[28,47],[29,53],[30,26],[31,21],[32,23],[33,10],[34,11],[35,9],[36,12],[37,1],[38,3],[39,3],[40,3],[42,1],[43,1],[44,1],[48,1]];
+const TOP_PLAYERS_OFL = [[4426,"Буланова Галина Александровна",41],[42511,"Некрылов Николай Андреевич",36],[30152,"Сорожкин Артём Сергеевич",36],[18332,"Либер Александр Витальевич",35],[132463,"Гаврищук Александр Владимирович",34],[15664,"Корконосенко Кирилл Сергеевич",34],[43356,"Васильченко Сергей Викторович",33],[13551,"Карлинский Вадим Леонидович",33],[34476,"Цуркан Роман Михайлович",33],[36120,"Шибанов Серафим Александрович",33]];
+const DISTRIBUTION_OFL = [[0,118],[1,123030],[2,41015],[3,22493],[4,14098],[5,10913],[6,6566],[7,4226],[8,2971],[9,2208],[10,1778],[11,1382],[12,1158],[13,894],[14,793],[15,620],[16,492],[17,430],[18,352],[19,300],[20,231],[21,179],[22,131],[23,89],[24,82],[25,55],[26,47],[27,38],[28,29],[29,19],[30,11],[31,12],[32,9],[33,4],[34,2],[35,1],[36,2],[41,1]];
 </script>
 
 <script>
+// ── Mode detection ──
+const urlParams = new URLSearchParams(window.location.search);
+const MODE = urlParams.get("mode") === "offline" ? "offline" : "all";
+const IS_OFFLINE = (MODE === "offline");
+
+// Active data pointers (based on mode)
+const ACTIVE_TOP = IS_OFFLINE ? TOP_PLAYERS_OFL : TOP_PLAYERS;
+const ACTIVE_DIST = IS_OFFLINE ? DISTRIBUTION_OFL : DISTRIBUTION;
+
+// Data file URLs
+const DATA_URL = IS_OFFLINE ? "data_offline.js?v=1" : "data.js?v=3";
+const DATA_EXTRA_URL = IS_OFFLINE ? "data_extra_offline.js?v=1" : "data_extra.js?v=3";
+
 // ── State ──
-// PLAYER_INDEX and COPLAY come from data.js (g >= 6 players)
-// PLAYER_INDEX_EXTRA and COPLAY_EXTRA come from data_extra.js (g < 6, background)
 let dataLoaded = false;
 let dataLoading = false;
 let extraLoaded = false;
 let extraLoading = false;
 
-// Unified lookup helpers
+// Mode-aware lookup helpers
 function lookupPlayer(id) {
-    if (typeof PLAYER_INDEX !== "undefined" && PLAYER_INDEX[id]) return PLAYER_INDEX[id];
-    if (typeof PLAYER_INDEX_EXTRA !== "undefined" && PLAYER_INDEX_EXTRA[id]) return PLAYER_INDEX_EXTRA[id];
+    if (IS_OFFLINE) {
+        if (typeof PLAYER_INDEX_OFL !== "undefined" && PLAYER_INDEX_OFL[id]) return PLAYER_INDEX_OFL[id];
+        if (typeof PLAYER_INDEX_EXTRA_OFL !== "undefined" && PLAYER_INDEX_EXTRA_OFL[id]) return PLAYER_INDEX_EXTRA_OFL[id];
+    } else {
+        if (typeof PLAYER_INDEX !== "undefined" && PLAYER_INDEX[id]) return PLAYER_INDEX[id];
+        if (typeof PLAYER_INDEX_EXTRA !== "undefined" && PLAYER_INDEX_EXTRA[id]) return PLAYER_INDEX_EXTRA[id];
+    }
     return null;
 }
 
 function lookupCoplay(id) {
-    if (typeof COPLAY !== "undefined" && COPLAY[id]) return COPLAY[id];
-    if (typeof COPLAY_EXTRA !== "undefined" && COPLAY_EXTRA[id]) return COPLAY_EXTRA[id];
+    if (IS_OFFLINE) {
+        if (typeof COPLAY_OFL !== "undefined" && COPLAY_OFL[id]) return COPLAY_OFL[id];
+        if (typeof COPLAY_EXTRA_OFL !== "undefined" && COPLAY_EXTRA_OFL[id]) return COPLAY_EXTRA_OFL[id];
+    } else {
+        if (typeof COPLAY !== "undefined" && COPLAY[id]) return COPLAY[id];
+        if (typeof COPLAY_EXTRA !== "undefined" && COPLAY_EXTRA[id]) return COPLAY_EXTRA[id];
+    }
     return null;
+}
+
+// ── Mode Toggle ──
+function setMode(mode) {
+    const url = new URL(window.location);
+    if (mode === "offline") {
+        url.searchParams.set("mode", "offline");
+    } else {
+        url.searchParams.delete("mode");
+    }
+    // Preserve search ID across mode switch
+    const searchInput = document.getElementById("search-input");
+    if (searchInput) {
+        const val = searchInput.value.trim();
+        if (val) {
+            url.searchParams.set("id", val);
+        } else {
+            url.searchParams.delete("id");
+        }
+    }
+    window.location.href = url.toString();
 }
 
 // ── Leaderboard (renders instantly from inline data) ──
@@ -375,7 +466,7 @@ function renderLeaderboard() {
     let rank = 0;
     let prevG = -1;
 
-    TOP_PLAYERS.forEach((p, i) => {
+    ACTIVE_TOP.forEach((p, i) => {
         const [id, name, g] = p;
         if (g !== prevG) { rank = i + 1; prevG = g; }
         const tr = document.createElement("tr");
@@ -390,8 +481,8 @@ function renderLeaderboard() {
 
 // ── Distribution Chart (renders instantly from inline data) ──
 function renderChart() {
-    const labels = DISTRIBUTION.map(d => d[0]);
-    const values = DISTRIBUTION.map(d => d[1]);
+    const labels = ACTIVE_DIST.map(d => d[0]);
+    const values = ACTIVE_DIST.map(d => d[1]);
 
     new Chart(document.getElementById("dist-chart"), {
         type: "bar",
@@ -451,7 +542,7 @@ function loadDataJs(callback) {
     }
     dataLoading = true;
     const s = document.createElement("script");
-    s.src = "data.js?v=2";
+    s.src = DATA_URL;
     s.onload = () => { dataLoaded = true; dataLoading = false; callback(); };
     s.onerror = () => { dataLoading = false; callback(); };
     document.head.appendChild(s);
@@ -467,7 +558,7 @@ function loadExtraJs(callback) {
     }
     extraLoading = true;
     const s = document.createElement("script");
-    s.src = "data_extra.js?v=2";
+    s.src = DATA_EXTRA_URL;
     s.onload = () => { extraLoaded = true; extraLoading = false; if (callback) callback(); };
     s.onerror = () => { extraLoading = false; if (callback) callback(); };
     document.head.appendChild(s);
@@ -581,6 +672,9 @@ function escHtml(s) {
 
 // ── Init ──
 document.addEventListener("DOMContentLoaded", () => {
+    // Highlight active mode button
+    document.getElementById(IS_OFFLINE ? "btn-offline" : "btn-all").classList.add("active");
+
     // Leaderboard & chart render instantly from inline data
     renderLeaderboard();
     renderChart();
@@ -594,6 +688,13 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("search-input").addEventListener("keydown", e => {
         if (e.key === "Enter") doSearch();
     });
+
+    // Auto-search if ?id= is in URL (preserved across mode switch)
+    const initialId = urlParams.get("id");
+    if (initialId) {
+        document.getElementById("search-input").value = initialId;
+        doSearch();
+    }
 });
 </script>
 
