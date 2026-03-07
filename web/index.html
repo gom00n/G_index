@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G-индекс игроков ЧГК</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --card: #ffffff;
+            --text: #212529;
+            --text-muted: #6c757d;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --border: #dee2e6;
+            --row-hover: #f1f5f9;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+
+        /* Header */
+        header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%);
+            color: white;
+            padding: 48px 0 40px;
+            text-align: center;
+        }
+        header h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+        header p {
+            font-size: 1.05rem;
+            opacity: 0.9;
+            max-width: 640px;
+            margin: 0 auto;
+            line-height: 1.7;
+        }
+
+        /* Sections */
+        section {
+            margin: 40px 0;
+        }
+        section h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid var(--accent);
+            display: inline-block;
+        }
+
+        /* Leaderboard table */
+        .leaderboard {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .leaderboard th {
+            background: #f1f5f9;
+            padding: 6px 12px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+        .leaderboard td {
+            padding: 6px 12px;
+            border-top: 1px solid var(--border);
+        }
+        .leaderboard tr:hover td {
+            background: var(--row-hover);
+        }
+        .leaderboard .rank { width: 60px; text-align: center; font-weight: 700; }
+        .leaderboard .g-val { width: 100px; text-align: center; font-weight: 700; font-size: 1.1rem; }
+        .leaderboard a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .leaderboard a:hover {
+            color: var(--accent-hover);
+            text-decoration: underline;
+        }
+        /* (medals removed) */
+
+        /* Search */
+        .search-box {
+            background: var(--card);
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .search-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        .search-row input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            font-size: 1rem;
+            transition: border-color 0.2s;
+            outline: none;
+        }
+        .search-row input:focus {
+            border-color: var(--accent);
+        }
+        .search-row button {
+            padding: 12px 28px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+        .search-row button:hover { background: var(--accent-hover); }
+        .search-hint {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        .search-hint a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+        .search-hint a:hover { text-decoration: underline; }
+
+        /* Search result */
+        #search-result {
+            margin-top: 20px;
+            display: none;
+        }
+        #search-result.visible { display: block; }
+
+        .result-card {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+        }
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+        .result-name {
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+        .result-name a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+        .result-name a:hover { text-decoration: underline; }
+        .result-g {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        .result-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .coplay-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.95rem;
+        }
+        .coplay-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        .coplay-table th {
+            text-align: left;
+            padding: 6px 10px;
+            font-weight: 600;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            border-bottom: 2px solid var(--border);
+        }
+        .coplay-table td {
+            padding: 6px 10px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .coplay-table tr:hover td { background: #e2e8f0; }
+        .coplay-table .games-col { width: 120px; text-align: center; }
+        .coplay-table a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+        .coplay-table a:hover { text-decoration: underline; }
+
+        .loading-coplay {
+            color: var(--text-muted);
+            font-style: italic;
+            padding: 8px 0;
+        }
+
+        .error-msg {
+            color: #dc2626;
+            font-weight: 500;
+        }
+
+        /* Chart */
+        .chart-container {
+            background: var(--card);
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .chart-container canvas {
+            max-height: 420px;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 32px 0;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--border);
+            margin-top: 40px;
+        }
+        footer a { color: var(--accent); text-decoration: none; }
+        footer a:hover { text-decoration: underline; }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            header h1 { font-size: 1.6rem; }
+            header { padding: 32px 0 28px; }
+            .search-row { flex-direction: column; }
+            .search-row button { width: 100%; }
+            .leaderboard th, .leaderboard td { padding: 10px 10px; font-size: 0.9rem; }
+            .leaderboard .g-val { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="container">
+        <h1>G-индекс игроков ЧГК</h1>
+        <p>G-индекс &mdash; аналог h-индекса в науке, но для совместных игр в ЧГК.
+           G-индекс игрока равен наибольшему числу <em>g</em>, такому что у него есть
+           не менее <em>g</em> соигроков, с каждым из которых он сыграл не менее <em>g</em> турниров.</p>
+    </div>
+</header>
+
+<div class="container">
+
+    <!-- 1. Leaderboard -->
+    <section id="leaderboard-section">
+        <h2>Топ игроков</h2>
+        <table class="leaderboard" id="leaderboard">
+            <thead>
+                <tr>
+                    <th class="rank">#</th>
+                    <th>Игрок</th>
+                    <th class="g-val">G-индекс</th>
+                </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+        </table>
+    </section>
+
+    <!-- 2. Distribution chart -->
+    <section id="chart-section">
+        <h2>Распределение</h2>
+        <div class="chart-container">
+            <canvas id="dist-chart"></canvas>
+        </div>
+    </section>
+
+    <!-- 3. Search -->
+    <section id="search-section">
+        <h2>Поиск по ID</h2>
+        <div class="search-box">
+            <div class="search-row">
+                <input type="text" id="search-input" placeholder="Введите ID игрока, например 119352"
+                       enterkeyhint="search" inputmode="numeric">
+                <button id="search-btn" onclick="doSearch()">Найти</button>
+            </div>
+            <p class="search-hint">
+                ID игрока можно найти на
+                <a href="https://rating.chgk.info" target="_blank" rel="noopener">rating.chgk.info</a>
+            </p>
+            <div id="search-result"></div>
+        </div>
+    </section>
+
+</div>
+
+<footer>
+    <div class="container">
+        <p>Сделал <a href="https://t.me/motjaplay" target="_blank" rel="noopener">Мотя Гомон</a>. <a href="https://t.me/motja" target="_blank" rel="noopener">Связаться</a>. Данные актуальны на 6 марта 2026, 02:28 UTC+3.</p>
+        <p></p>
+        <p>Отдельная благодарность <a href="https://t.me/pecheny_on_intgames" target="_blank" rel="noopener">Саше Печеному</a> за дамп турнирного сайта.</p>
+        <p>Данные <a href="https://rating.chgk.info" target="_blank" rel="noopener">турнирного сайта сообщества знатоков</a>.</p>
+    </div>
+</footer>
+
+<!-- Inline data: TOP_PLAYERS + DISTRIBUTION (renders leaderboard & chart instantly) -->
+<script>
+const TOP_PLAYERS = [[12631,"Иоффе Лидия Юльевна",48],[4426,"Буланова Галина Александровна",44],[21233,"Михлин Леонид Станиславович",43],[18332,"Либер Александр Витальевич",42],[81677,"Богомолов Олег Михайлович",40],[13552,"Карлинский Игаль Маркович",40],[82615,"Силин Дмитрий Сергеевич",40],[162983,"Горалски Юрий",39],[12511,"Ильин Константин Евгеньевич",39],[56000,"Коватенков Евгений Николаевич",39],[123056,"Наниева Валентина",38],[42511,"Некрылов Николай Андреевич",38],[30152,"Сорожкин Артём Сергеевич",38],[80561,"Губин Александр Юрьевич",37]];
+const DISTRIBUTION = [[0,209],[1,151123],[2,53145],[3,31774],[4,21511],[5,16813],[6,8618],[7,4845],[8,3352],[9,2478],[10,1884],[11,1479],[12,1207],[13,1014],[14,829],[15,689],[16,551],[17,478],[18,388],[19,367],[20,273],[21,234],[22,182],[23,133],[24,113],[25,96],[26,69],[27,56],[28,47],[29,53],[30,26],[31,21],[32,23],[33,10],[34,11],[35,9],[36,12],[37,1],[38,3],[39,3],[40,3],[42,1],[43,1],[44,1],[48,1]];
+</script>
+
+<script>
+// ── State ──
+// PLAYER_INDEX and COPLAY come from data.js (g >= 6 players)
+// PLAYER_INDEX_EXTRA and COPLAY_EXTRA come from data_extra.js (g < 6, background)
+let dataLoaded = false;
+let dataLoading = false;
+let extraLoaded = false;
+let extraLoading = false;
+
+// Unified lookup helpers
+function lookupPlayer(id) {
+    if (typeof PLAYER_INDEX !== "undefined" && PLAYER_INDEX[id]) return PLAYER_INDEX[id];
+    if (typeof PLAYER_INDEX_EXTRA !== "undefined" && PLAYER_INDEX_EXTRA[id]) return PLAYER_INDEX_EXTRA[id];
+    return null;
+}
+
+function lookupCoplay(id) {
+    if (typeof COPLAY !== "undefined" && COPLAY[id]) return COPLAY[id];
+    if (typeof COPLAY_EXTRA !== "undefined" && COPLAY_EXTRA[id]) return COPLAY_EXTRA[id];
+    return null;
+}
+
+// ── Leaderboard (renders instantly from inline data) ──
+function renderLeaderboard() {
+    const tbody = document.getElementById("leaderboard-body");
+    let rank = 0;
+    let prevG = -1;
+
+    TOP_PLAYERS.forEach((p, i) => {
+        const [id, name, g] = p;
+        if (g !== prevG) { rank = i + 1; prevG = g; }
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="rank">${rank}</td>
+            <td><a href="https://rating.chgk.info/players/${id}" target="_blank" rel="noopener">${escHtml(name)}</a></td>
+            <td class="g-val">${g}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+// ── Distribution Chart (renders instantly from inline data) ──
+function renderChart() {
+    const labels = DISTRIBUTION.map(d => d[0]);
+    const values = DISTRIBUTION.map(d => d[1]);
+
+    new Chart(document.getElementById("dist-chart"), {
+        type: "bar",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Количество игроков",
+                data: values,
+                backgroundColor: "rgba(37, 99, 235, 0.7)",
+                borderColor: "rgba(37, 99, 235, 1)",
+                borderWidth: 1,
+                borderRadius: 3,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                y: {
+                    type: "logarithmic",
+                    title: { display: true, text: "Количество игроков (лог. шкала)" },
+                    ticks: {
+                        callback: function(val) {
+                            if ([1, 10, 100, 1000, 10000, 100000].includes(val)) {
+                                return val.toLocaleString("ru-RU");
+                            }
+                            return "";
+                        }
+                    },
+                    grid: { color: "#e5e7eb" }
+                },
+                x: {
+                    title: { display: true, text: "G-индекс" },
+                    grid: { display: false }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) {
+                            return `${ctx.parsed.y.toLocaleString("ru-RU")} игроков`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ── Data Loading ──
+function loadDataJs(callback) {
+    if (dataLoaded) { callback(); return; }
+    if (dataLoading) {
+        const iv = setInterval(() => { if (dataLoaded) { clearInterval(iv); callback(); } }, 100);
+        return;
+    }
+    dataLoading = true;
+    const s = document.createElement("script");
+    s.src = "data.js?v=2";
+    s.onload = () => { dataLoaded = true; dataLoading = false; callback(); };
+    s.onerror = () => { dataLoading = false; callback(); };
+    document.head.appendChild(s);
+}
+
+function loadExtraJs(callback) {
+    if (extraLoaded) { if (callback) callback(); return; }
+    if (extraLoading) {
+        if (callback) {
+            const iv = setInterval(() => { if (extraLoaded) { clearInterval(iv); callback(); } }, 200);
+        }
+        return;
+    }
+    extraLoading = true;
+    const s = document.createElement("script");
+    s.src = "data_extra.js?v=2";
+    s.onload = () => { extraLoaded = true; extraLoading = false; if (callback) callback(); };
+    s.onerror = () => { extraLoading = false; if (callback) callback(); };
+    document.head.appendChild(s);
+}
+
+// ── Search ──
+function doSearch() {
+    const input = document.getElementById("search-input").value.trim();
+    const resultDiv = document.getElementById("search-result");
+
+    if (!input) {
+        resultDiv.className = "";
+        resultDiv.innerHTML = "";
+        return;
+    }
+
+    const id = parseInt(input, 10);
+    if (isNaN(id)) {
+        resultDiv.className = "visible";
+        resultDiv.innerHTML = `<p class="error-msg">Введите числовой ID игрока.</p>`;
+        return;
+    }
+
+    // Show loading state
+    resultDiv.className = "visible";
+    resultDiv.innerHTML = `<p class="loading-coplay">Загрузка...</p>`;
+
+    // Ensure primary data is loaded, then try to find
+    loadDataJs(() => {
+        const player = lookupPlayer(id);
+        if (player) {
+            renderSearchResult(id, player);
+        } else {
+            // Try extra data
+            loadExtraJs(() => {
+                const p2 = lookupPlayer(id);
+                if (p2) {
+                    renderSearchResult(id, p2);
+                } else {
+                    resultDiv.className = "visible";
+                    resultDiv.innerHTML = `<p class="error-msg">Игрок с ID ${id} не найден в базе.</p>`;
+                }
+            });
+        }
+    });
+}
+
+function renderSearchResult(id, player) {
+    const resultDiv = document.getElementById("search-result");
+    const [name, g, totalGames] = player;
+
+    let html = `
+        <div class="result-card">
+            <div class="result-header">
+                <span class="result-name"><a href="https://rating.chgk.info/players/${id}" target="_blank" rel="noopener">${escHtml(name)}</a></span>
+                <span class="result-g">${g}</span>
+            </div>
+            <div class="result-label">G-индекс</div>
+            <p style="margin-bottom:16px;color:var(--text-muted);">Всего турниров: <strong style="color:var(--text);">${(totalGames || 0).toLocaleString("ru-RU")}</strong></p>
+    `;
+
+    if (g === 0) {
+        html += `<p>Этот игрок сыграл хотя бы одну игру, но никогда не играл не в одиночку.</p>`;
+    } else if (g === 1) {
+        html += `<p>G-индекс равен 1 &mdash; у игрока есть хотя бы один соигрок, с которым они сыграли хотя бы 1 турнир.</p>`;
+    } else {
+        const partners = lookupCoplay(id);
+        if (partners && partners.length > 0) {
+            html += renderCoplayHtml(partners, g);
+        } else {
+            html += `<p>Нет данных о соигроках.</p>`;
+        }
+    }
+
+    html += `</div>`;
+    resultDiv.className = "visible";
+    resultDiv.innerHTML = html;
+}
+
+function renderCoplayHtml(partners, g) {
+    let html = `<p class="coplay-title">${g} соигроков, подтверждающих G-индекс (не менее ${g} совместных турниров с каждым):</p>`;
+    html += `<table class="coplay-table">
+        <thead><tr><th>#</th><th>Соигрок</th><th class="games-col">Турниров</th></tr></thead>
+        <tbody>`;
+
+    partners.forEach(([coId, games], i) => {
+        const p = lookupPlayer(coId);
+        const coName = p ? p[0] : `ID ${coId}`;
+        html += `<tr>
+            <td>${i + 1}</td>
+            <td><a href="https://rating.chgk.info/players/${coId}" target="_blank" rel="noopener">${escHtml(coName)}</a></td>
+            <td class="games-col">${games}</td>
+        </tr>`;
+    });
+
+    html += `</tbody></table>`;
+    return html;
+}
+
+// ── Helpers ──
+function escHtml(s) {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+// ── Init ──
+document.addEventListener("DOMContentLoaded", () => {
+    // Leaderboard & chart render instantly from inline data
+    renderLeaderboard();
+    renderChart();
+
+    // Start loading primary search data in background
+    loadDataJs(() => {
+        // After primary data loads, start loading extra data in background
+        loadExtraJs(null);
+    });
+
+    document.getElementById("search-input").addEventListener("keydown", e => {
+        if (e.key === "Enter") doSearch();
+    });
+});
+</script>
+
+</body>
+</html>

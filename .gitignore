@@ -1,0 +1,4 @@
+.DS_Store
+*.db
+g_index.csv
+.claude/
