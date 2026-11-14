@@ -9,11 +9,15 @@ co-players with whom they played at least g games together (h-index style).
 import sqlite3
 import json
 import csv
+import os
 from collections import defaultdict, Counter
 from itertools import combinations
 
-DB_PATH = "/Users/moti/Documents/G_index/buff_март_2026.db"
-OUTPUT_PATH = "/Users/moti/Documents/G_index/g_index.csv"
+# The SQLite dump of rating.chgk.info is not part of the repo (see README).
+# Put it next to this script, or point G_INDEX_DB at it.
+HERE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get("G_INDEX_DB", os.path.join(HERE, "buff_март_2026.db"))
+OUTPUT_PATH = os.path.join(HERE, "g_index.csv")
 
 
 def main():

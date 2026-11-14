@@ -18,8 +18,12 @@ from collections import defaultdict, Counter
 from itertools import combinations
 import os
 
-DB_PATH = "/Users/moti/Documents/G_index/buff_март_2026.db"
-OUTPUT_DIR = "/Users/moti/Documents/G_index/docs"
+# The SQLite dump of rating.chgk.info is not part of the repo (see README).
+# Put it in the repo root, or point G_INDEX_DB at it.
+OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get(
+    "G_INDEX_DB", os.path.join(OUTPUT_DIR, os.pardir, "buff_март_2026.db")
+)
 
 TOP_THRESHOLD = 37       # g_index >= this goes into TOP_PLAYERS (all mode)
 TOP_THRESHOLD_OFL = 33   # g_index >= this goes into TOP_PLAYERS (offline mode)
